@@ -4,6 +4,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
 from src.core.database import get_db
+from src.api.routes import auth, wallet
 
 
 app = FastAPI(
@@ -12,6 +13,8 @@ app = FastAPI(
     version="1.0.0"
 )
 
+app.include_router(auth.router)
+app.include_router(wallet.router)
 
 @app.get("/")
 async def root():
