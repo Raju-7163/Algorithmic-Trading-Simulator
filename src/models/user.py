@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from src.models.wallet import Wallet
-
+    from src.models.transaction import Transaction
 
 class User(Base):
     __tablename__ = "users"
@@ -47,4 +47,9 @@ class User(Base):
     wallet: Mapped["Wallet"] = relationship(
         back_populates="user",
         uselist=False
+    )
+
+    transactions: Mapped[list["Transaction"]] = relationship(
+    "Transaction",
+    back_populates="user"
     )
