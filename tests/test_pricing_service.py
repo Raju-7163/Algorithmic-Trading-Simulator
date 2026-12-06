@@ -89,3 +89,15 @@ async def test_get_price_empty_symbol():
         await get_price("")
 
 
+@pytest.mark.asyncio
+async def test_get_price_api_failure_without_cache():
+
+    with patch(
+        "src.services.pricing_service.fetch_price",
+        new_callable=AsyncMock,
+        side_effect=RuntimeError("API failed")
+    ):
+        with pytest.raises(RuntimeError, match="API failed"):
+            await get_price("AAPL")        
+
+
