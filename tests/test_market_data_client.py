@@ -7,6 +7,14 @@ from unittest.mock import AsyncMock, patch
 from src.services.market_data_client import fetch_price
 from src.core.config import settings
 
+@pytest.fixture(autouse=True)
+def mock_api_key(monkeypatch):
+    monkeypatch.setattr(
+        settings,
+        "TWELVE_DATA_API_KEY",
+        "test-api-key"
+    )
+
 
 def create_mock_response(status_code, json_data):
     request = httpx.Request(
