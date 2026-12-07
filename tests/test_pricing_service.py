@@ -98,6 +98,140 @@ async def test_get_price_api_failure_without_cache():
         side_effect=RuntimeError("API failed")
     ):
         with pytest.raises(RuntimeError, match="API failed"):
-            await get_price("AAPL")        
+            await get_price("AAPL")   
+
+    
+
+@pytest.mark.asyncio
+async def test_get_price_normalizes_symbol():
+    with patch(
+        "src.services.pricing_service.fetch_price",
+        new_callable=AsyncMock
+    ) as mock_fetch:
+
+        mock_fetch.return_value = {
+            "symbol": "AAPL",
+            "price": 250.0
+        }
+
+        result = await get_price(" aapl ")
+
+        mock_fetch.assert_called_once_with("AAPL")
+
+        assert result["price"] == 250.0
+
+
+@pytest.mark.asyncio
+async def test_get_price_case_insensitive_cache():
+    mock_data = {
+        "symbol": "AAPL",
+        "price": 250.0
+    }
+
+    with patch(
+        "src.services.pricing_service.fetch_price",
+        new_callable=AsyncMock,
+        return_value=mock_data
+    ) as mock_fetch:
+
+        await get_price("aapl")
+        result = await get_price("AAPL")
+
+        assert result["source"] == "cache"
+        assert result["price"] == 250.0
+        assert mock_fetch.call_count == 1
+
+
+@pytest.mark.asyncio
+async def test_get_price_cache_expiration():
+    first_price = {
+        "symbol": "AAPL",
+        "price": 250.0
+    }
+
+    second_price = {
+        "symbol": "AAPL",
+        "price": 260.0
+    }
+
+    with patch(
+        "src.services.pricing_service.fetch_price",
+        new_callable=AsyncMock,
+        side_effect=[first_price, second_price]
+    ) as mock_fetch:
+
+        await get_price("AAPL")
+
+        # Expire the cache manually
+        _price_cache["AAPL"] = (
+            first_price.copy(),
+            time.monotonic() - 31
+        )
+
+        result = await get_price("AAPL")
+
+        assert result["price"] == 260.0
+        assert mock_fetch.call_count == 2
+
+
+@pytest.mark.asyncio
+async def test_get_price_multiple_symbols_cache():
+    aapl_data = {
+        "symbol": "AAPL",
+        "price": 250.0
+    }
+
+    tsla_data = {
+        "symbol": "TSLA",
+        "price": 300.0
+    }
+
+    with patch(
+        "src.services.pricing_service.fetch_price",
+        new_callable=AsyncMock,
+        side_effect=[aapl_data, tsla_data]
+    ) as mock_fetch:
+
+        aapl_result = await get_price("AAPL")
+        tsla_result = await get_price("TSLA")
+
+        # Both symbols should have separate cache entries
+        assert _price_cache["AAPL"][0]["price"] == 250.0
+        assert _price_cache["TSLA"][0]["price"] == 300.0
+
+        # Both API calls should happen only once
+        assert mock_fetch.call_count == 2
+
+        assert aapl_result["price"] == 250.0
+        assert tsla_result["price"] == 300.0
+
+
+@pytest.mark.asyncio
+async def test_get_price_api_failure_preserves_cache():
+    old_price = {
+        "symbol": "AAPL",
+        "price": 250.0
+    }
+
+    _price_cache["AAPL"] = (
+        old_price.copy(),
+        time.monotonic() - 31
+    )
+
+    with patch(
+        "src.services.pricing_service.fetch_price",
+        new_callable=AsyncMock,
+        side_effect=RuntimeError("API failed")
+    ):
+        result = await get_price("AAPL")
+
+    assert result["price"] == 250.0
+    assert result["source"] == "cache_fallback"
+    assert _price_cache["AAPL"][0]["price"] == 250.0
+
+
+
+
+
 
 
