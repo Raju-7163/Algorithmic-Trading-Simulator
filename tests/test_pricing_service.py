@@ -3,7 +3,13 @@ import pytest
 import time
 from unittest.mock import AsyncMock, patch
 
-from src.services.pricing_service import get_price, _price_cache
+from src.services.pricing_service import (
+    get_price,
+    get_cached_price,
+    save_cached_price,
+    get_fallback_price,
+    _price_cache
+)
 
 
 @pytest.fixture(autouse=True)
@@ -27,7 +33,9 @@ async def test_get_price_success():
     ):
         result = await get_price("AAPL")
 
-    assert result == mock_data
+        assert result["symbol"] == "AAPL"
+    assert result["price"] == 250.0
+    assert result["is_stale"] is False
 
 
 @pytest.mark.asyncio
@@ -228,6 +236,47 @@ async def test_get_price_api_failure_preserves_cache():
     assert result["price"] == 250.0
     assert result["source"] == "cache_fallback"
     assert _price_cache["AAPL"][0]["price"] == 250.0
+
+
+def test_get_cached_price():
+    mock_data = {
+        "symbol": "AAPL",
+        "price": 250.0
+    }
+
+    save_cached_price("AAPL", mock_data)
+
+    result = get_cached_price("AAPL")
+
+    assert result[0]["price"] == 250.0
+
+
+def test_save_cached_price():
+    mock_data = {
+        "symbol": "AAPL",
+        "price": 250.0
+    }
+
+    save_cached_price("AAPL", mock_data)
+
+    assert _price_cache["AAPL"][0] == mock_data
+
+
+def test_get_fallback_price():
+    cached_data = (
+        {
+            "symbol": "AAPL",
+            "price": 250.0
+        },
+        time.monotonic() - 31
+    )
+
+    result = get_fallback_price(cached_data)
+
+    assert result["price"] == 250.0
+    assert result["source"] == "cache_fallback"
+    assert result["is_stale"] is True
+
 
 
 
