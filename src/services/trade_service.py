@@ -1,7 +1,7 @@
 from src.services.wallet_service import get_wallet
 from src.services.pricing_service import get_price
 from src.services.asset_service import get_asset_by_symbol
-
+from decimal import Decimal, InvalidOperation
 
 def validate_trade(symbol: str, quantity, side: str):
     # Validate symbol
@@ -28,7 +28,7 @@ def validate_trade(symbol: str, quantity, side: str):
     return symbol, quantity, side
 
 
-from decimal import Decimal, InvalidOperation
+
 
 
 def calculate_trade_cost(quantity, price):
