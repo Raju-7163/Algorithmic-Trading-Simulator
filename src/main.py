@@ -4,7 +4,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
 from src.core.database import get_db
-from src.api.routes import auth, wallet, transaction, asset, pricing
+from src.api.routes import auth, wallet, transaction, asset, pricing, trade, portfolio
 
 
 app = FastAPI(
@@ -18,6 +18,8 @@ app.include_router(wallet.router)
 app.include_router(transaction.router)
 app.include_router(asset.router)
 app.include_router(pricing.router)
+app.include_router(trade.router)
+app.include_router(portfolio.router)
 
 
 @app.get("/")
