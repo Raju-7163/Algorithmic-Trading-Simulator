@@ -9,6 +9,9 @@ from src.services.trade_service import (
     check_sufficient_balance,
     get_asset_price,
     get_asset,
+    process_buy_order,
+    process_sell_order,
+    execute_trade,
 )
 
 def test_validate_trade_success():
@@ -188,3 +191,218 @@ async def test_get_asset_calls_service_with_symbol(mock_get_asset):
     await get_asset(None, "AAPL")
 
     mock_get_asset.assert_awaited_once_with(None, "AAPL")
+
+
+@pytest.mark.asyncio
+@patch("src.services.trade_service.create_transaction", new_callable=AsyncMock)
+@patch("src.services.trade_service.update_asset_balance", new_callable=AsyncMock)
+@patch("src.services.trade_service.update_wallet_balance", new_callable=AsyncMock)
+async def test_process_buy_order(
+    mock_wallet,
+    mock_asset_balance,
+    mock_transaction,
+):
+    asset = SimpleNamespace(id=1)
+
+    expected_transaction = SimpleNamespace(
+        id=1,
+        transaction_type="BUY",
+        quantity=Decimal("2"),
+        total_amount=Decimal("200.00"),
+    )
+
+    mock_transaction.return_value = expected_transaction
+
+    result = await process_buy_order(
+        db=AsyncMock(),
+        user_id=1,
+        asset=asset,
+        quantity=Decimal("2"),
+        price=Decimal("100"),
+        total_cost=Decimal("200.00"),
+    )
+
+    mock_wallet.assert_awaited_once()
+    mock_asset_balance.assert_awaited_once()
+    mock_transaction.assert_awaited_once()
+
+    assert result.transaction_type == "BUY"
+    assert result.total_amount == Decimal("200.00")
+
+
+@pytest.mark.asyncio
+@patch("src.services.trade_service.create_transaction", new_callable=AsyncMock)
+@patch("src.services.trade_service.update_wallet_balance", new_callable=AsyncMock)
+@patch("src.services.trade_service.update_asset_balance", new_callable=AsyncMock)
+async def test_process_sell_order(
+    mock_asset_balance,
+    mock_wallet,
+    mock_transaction,
+):
+    asset = SimpleNamespace(id=1)
+
+    expected_transaction = SimpleNamespace(
+        id=2,
+        transaction_type="SELL",
+        quantity=Decimal("2"),
+        total_amount=Decimal("200.00"),
+    )
+
+    mock_transaction.return_value = expected_transaction
+
+    result = await process_sell_order(
+        db=AsyncMock(),
+        user_id=1,
+        asset=asset,
+        quantity=Decimal("2"),
+        price=Decimal("100"),
+        total_amount=Decimal("200.00"),
+    )
+
+    mock_asset_balance.assert_awaited_once()
+    mock_wallet.assert_awaited_once()
+    mock_transaction.assert_awaited_once()
+
+    assert result.transaction_type == "SELL"
+    assert result.total_amount == Decimal("200.00")
+
+
+@pytest.mark.asyncio
+@patch("src.services.trade_service.commit_transaction", new_callable=AsyncMock)
+@patch("src.services.trade_service.process_buy_order", new_callable=AsyncMock)
+@patch("src.services.trade_service.get_asset_price", new_callable=AsyncMock)
+@patch("src.services.trade_service.get_asset", new_callable=AsyncMock)
+async def test_execute_trade_buy(
+    mock_get_asset,
+    mock_get_price,
+    mock_process_buy,
+    mock_commit,
+):
+    asset = SimpleNamespace(id=1, symbol="AAPL")
+
+    transaction = SimpleNamespace(
+        id=1,
+        transaction_type="BUY",
+        quantity=Decimal("2"),
+        total_amount=Decimal("200.00"),
+    )
+
+    mock_get_asset.return_value = asset
+    mock_get_price.return_value = Decimal("100")
+    mock_process_buy.return_value = transaction
+
+    db = AsyncMock()
+
+    result = await execute_trade(
+        db=db,
+        user_id=1,
+        symbol="aapl",
+        quantity=2,
+        side="buy",
+    )
+
+    mock_get_asset.assert_awaited_once_with(db, "AAPL")
+    mock_get_price.assert_awaited_once_with("AAPL")
+    mock_process_buy.assert_awaited_once()
+    mock_commit.assert_awaited_once()
+    db.refresh.assert_awaited_once_with(transaction)
+
+    assert result.transaction_type == "BUY"
+    assert result.total_amount == Decimal("200.00")
+
+
+@pytest.mark.asyncio
+@patch("src.services.trade_service.commit_transaction", new_callable=AsyncMock)
+@patch("src.services.trade_service.process_sell_order", new_callable=AsyncMock)
+@patch("src.services.trade_service.get_asset_price", new_callable=AsyncMock)
+@patch("src.services.trade_service.get_asset", new_callable=AsyncMock)
+async def test_execute_trade_sell(
+    mock_get_asset,
+    mock_get_price,
+    mock_process_sell,
+    mock_commit,
+):
+    asset = SimpleNamespace(id=1, symbol="AAPL")
+
+    transaction = SimpleNamespace(
+        id=2,
+        transaction_type="SELL",
+        quantity=Decimal("2"),
+        total_amount=Decimal("200.00"),
+    )
+
+    mock_get_asset.return_value = asset
+    mock_get_price.return_value = Decimal("100")
+    mock_process_sell.return_value = transaction
+
+    db = AsyncMock()
+
+    result = await execute_trade(
+        db=db,
+        user_id=1,
+        symbol="aapl",
+        quantity=2,
+        side="sell",
+    )
+
+    mock_get_asset.assert_awaited_once_with(db, "AAPL")
+    mock_get_price.assert_awaited_once_with("AAPL")
+    mock_process_sell.assert_awaited_once()
+    mock_commit.assert_awaited_once()
+    db.refresh.assert_awaited_once_with(transaction)
+
+    assert result.transaction_type == "SELL"
+    assert result.total_amount == Decimal("200.00")
+
+
+@pytest.mark.asyncio
+@patch("src.services.trade_service.rollback_transaction", new_callable=AsyncMock)
+@patch("src.services.trade_service.process_buy_order", new_callable=AsyncMock)
+@patch("src.services.trade_service.get_asset_price", new_callable=AsyncMock)
+@patch("src.services.trade_service.get_asset", new_callable=AsyncMock)
+async def test_execute_trade_rollback_on_failure(
+    mock_get_asset,
+    mock_get_price,
+    mock_process_buy,
+    mock_rollback,
+):
+    asset = SimpleNamespace(id=1, symbol="AAPL")
+
+    mock_get_asset.return_value = asset
+    mock_get_price.return_value = Decimal("100")
+
+    mock_process_buy.side_effect = ValueError("Insufficient balance")
+
+    db = AsyncMock()
+
+    with pytest.raises(ValueError, match="Insufficient balance"):
+        await execute_trade(
+            db=db,
+            user_id=1,
+            symbol="AAPL",
+            quantity=2,
+            side="BUY",
+        )
+
+    mock_rollback.assert_awaited_once()
+
+@pytest.mark.asyncio
+@patch("src.services.trade_service.rollback_transaction", new_callable=AsyncMock)
+@patch("src.services.trade_service.get_asset", new_callable=AsyncMock)
+async def test_execute_trade_invalid_quantity(
+    mock_get_asset,
+    mock_rollback,
+):
+    db = AsyncMock()
+
+    with pytest.raises(ValueError):
+        await execute_trade(
+            db=db,
+            user_id=1,
+            symbol="AAPL",
+            quantity=-2,
+            side="BUY",
+        )
+
+    mock_get_asset.assert_not_awaited()
+    mock_rollback.assert_awaited_once()
