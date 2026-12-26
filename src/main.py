@@ -4,8 +4,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
 from src.core.database import get_db
-from src.api.routes import auth, wallet, transaction, asset, pricing, trade, portfolio
-
+from src.api.routes import auth, wallet, transaction, asset, pricing, trade, portfolio, websocket
 
 app = FastAPI(
     title="Algorithmic Trading Simulator API",
@@ -20,6 +19,7 @@ app.include_router(asset.router)
 app.include_router(pricing.router)
 app.include_router(trade.router)
 app.include_router(portfolio.router)
+app.include_router(websocket.router)
 
 
 @app.get("/")
