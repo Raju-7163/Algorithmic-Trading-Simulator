@@ -1,5 +1,5 @@
 import pytest
-
+from src.core.security import create_access_token
 
 @pytest.mark.asyncio
 async def test_get_wallet_details(client):
@@ -75,3 +75,33 @@ async def test_wallet_with_invalid_token(client):
     )
 
     assert response.status_code == 401
+
+
+
+@pytest.mark.asyncio
+async def test_wallet_with_invalid_user_id_token(client):
+    token = create_access_token(
+        data={"sub": "invalid"}
+    )
+
+    response = await client.get(
+        "/wallet/me",
+        headers={"Authorization": f"Bearer {token}"}
+    )
+
+    assert response.status_code == 401
+
+
+@pytest.mark.asyncio
+async def test_wallet_with_nonexistent_user_token(client):
+    token = create_access_token(
+        data={"sub": "999999"}
+    )
+
+    response = await client.get(
+        "/wallet/me",
+        headers={"Authorization": f"Bearer {token}"}
+    )
+
+    assert response.status_code == 401
+    assert response.json()["detail"] == "User not found or inactive"
