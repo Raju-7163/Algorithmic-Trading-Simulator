@@ -146,5 +146,52 @@ async def test_sell_insufficient_holdings(client):
         )
 
     assert response.status_code == 400
+@pytest.mark.asyncio
+async def test_buy_insufficient_balance(client):
+    user_data = {
+        "email": "balancetest@example.com",
+        "password": "StrongPassword123"
+    }
+
+    # Register user
+    await client.post("/auth/register", json=user_data)
+
+    # Login user
+    login_response = await client.post(
+        "/auth/login",
+        json=user_data
+    )
+
+    token = login_response.json()["access_token"]
+
+    # Create asset
+    await client.post(
+        "/assets/",
+        json={
+            "symbol": "TCS",
+            "name": "Tata Consultancy Services",
+            "asset_type": "STOCK"
+        }
+    )
+
+    # Mock market price
+    with patch(
+        "src.services.trade_service.get_price",
+        new_callable=AsyncMock,
+        return_value={"price": "3500.00"}
+    ):
+        response = await client.post(
+            "/trade/",
+            json={
+                "symbol": "TCS",
+                "quantity": 100,
+                "side": "BUY"
+            },
+            headers={
+                "Authorization": f"Bearer {token}"
+            }
+        )
+
+    assert response.status_code == 400
 
 
