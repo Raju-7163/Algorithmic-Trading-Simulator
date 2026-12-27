@@ -406,3 +406,11 @@ async def test_execute_trade_invalid_quantity(
 
     mock_get_asset.assert_not_awaited()
     mock_rollback.assert_awaited_once()
+    
+def test_calculate_trade_cost_fractional_quantity():
+    quantity = Decimal("2.5")
+    price = Decimal("100.25")
+
+    result = calculate_trade_cost(quantity, price)
+
+    assert result == Decimal("250.62")
